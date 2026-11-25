@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- Restoring a sub-settings entry that the target's schema rejects (for example an action `kind` that exists only on another build of the application) skips that entry with `RestoreSkipReason::NotSupportedByTarget` instead of failing the whole restore. Other validation errors still abort it.
+
 ## [0.2.8] - 2026-10-13
 
 ### Added

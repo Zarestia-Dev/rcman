@@ -1,5 +1,5 @@
 use super::*;
-use rcman::{BackupOptions, RestoreOptions, SettingsManager, SubSettingsConfig};
+use rcman::{BackupOptions, ExportType, RestoreOptions, SettingsManager, SubSettingsConfig};
 use tempfile::TempDir;
 
 #[test]
@@ -549,6 +549,39 @@ fn test_get_external_config_from_backup_by_id() {
         .unwrap();
 
     assert_eq!(data, b"sample external content");
+}
+
+#[test]
+fn test_a_supplied_external_is_exported_by_every_export_type_without_an_allow_list() {
+    let temp = TempDir::new().unwrap();
+    let source = temp.path().join("call.conf");
+    fs::write(&source, "from=call\n").unwrap();
+    let manager = manager_in(&temp.path().join("source"));
+    manager
+        .sub_settings("remotes")
+        .unwrap()
+        .set("gdrive", &json!({"type": "drive"}))
+        .unwrap();
+
+    for export_type in [
+        ExportType::Full,
+        ExportType::SettingsOnly,
+        ExportType::Single {
+            settings_type: "remotes".into(),
+            name: "gdrive".into(),
+        },
+    ] {
+        let path = manager
+            .backup()
+            .create(
+                &BackupOptions::new()
+                    .output_dir(temp.path().join("backups"))
+                    .export_type(export_type.clone())
+                    .external(ExternalConfig::new("call", &source)),
+            )
+            .unwrap();
+        assert_eq!(external_ids(&manager, &path), ["call"], "{export_type:?}");
+    }
 }
 
 fn manager_in(dir: &std::path::Path) -> SettingsManager<rcman::JsonStorage, common::TestSettings> {

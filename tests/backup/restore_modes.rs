@@ -215,3 +215,50 @@ fn test_restore_overwrite_existing() {
     let theme_value = metadata.get("ui.theme").unwrap().value.clone();
     assert_eq!(theme_value, Some(json!("light")));
 }
+
+#[test]
+fn restore_skips_an_entry_the_target_schema_rejects_and_restores_the_rest() {
+    let source = TestFixture::with_sub_settings();
+    let connections = source.manager.sub_settings("connections").unwrap();
+    connections
+        .set("toast", &json!({ "kind": "os_toast" }))
+        .unwrap();
+    connections
+        .set("hook", &json!({ "kind": "webhook" }))
+        .unwrap();
+    let backup_dir = TempDir::new().unwrap();
+    let backup_path = source
+        .manager
+        .backup()
+        .create(&BackupOptions::new().output_dir(backup_dir.path()))
+        .unwrap();
+
+    // The target is a build whose `kind` has no `os_toast`.
+    let target = TestFixture::with_sub_settings();
+    target
+        .manager
+        .register_sub_settings(
+            rcman::SubSettingsConfig::singlefile("connections").with_metadata(rcman::settings! {
+                "kind" => rcman::SettingMetadata::select(
+                    "webhook",
+                    vec![rcman::opt("webhook", "Webhook")],
+                ),
+            }),
+        )
+        .unwrap();
+
+    let result = target
+        .manager
+        .backup()
+        .restore(&RestoreOptions::from_path(&backup_path).overwrite(true))
+        .unwrap();
+
+    assert!(result.restored.contains(&"connections/hook".to_string()));
+    assert_eq!(
+        result.skipped_ids_by_reason(rcman::RestoreSkipReason::NotSupportedByTarget),
+        ["connections/toast"]
+    );
+    let restored = target.manager.sub_settings("connections").unwrap();
+    assert!(restored.get_value("hook").is_ok());
+    assert!(restored.get_value("toast").is_err());
+}

@@ -856,7 +856,16 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> RestoreContext<'_, S, 
             }
 
             validate_backup_value(&value)?;
-            self.validate_sub_entry(sub_ctx.sub, &entry_name, &value)?;
+            // An entry this target's schema rejects (a kind that exists only on another
+            // build) is skipped; it must not abort the restore of everything else.
+            match self.validate_sub_entry(sub_ctx.sub, &entry_name, &value) {
+                Err(Error::InvalidSettingValue { key, reason }) => {
+                    warn!("Skipping {entry_id}: invalid setting value for {key}: {reason}");
+                    result.add_skipped(entry_id, RestoreSkipReason::NotSupportedByTarget);
+                    continue;
+                }
+                other => other?,
+            }
             if self.options.flags.control.dry_run {
                 result.restored.push(entry_id.clone());
                 debug!("{} Would restore {entry_id}", self.mode_str);
@@ -1420,6 +1429,9 @@ pub enum RestoreSkipReason {
     ReadOnlyImportTarget,
     /// Requested sub-settings type was not registered in target manager.
     UnregisteredSubSettingsType,
+    /// A sub-settings entry the target's schema rejects, such as an entry kind
+    /// that exists only on another build of the application.
+    NotSupportedByTarget,
 }
 
 /// Detailed skipped restore item with reason.

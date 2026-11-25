@@ -157,8 +157,11 @@ impl<'a, S: StorageBackend + 'static, Schema: SettingsSchema> BackupManager<'a, 
             )?;
             self.gather_files(&mut archive, options)?
         };
+        // A config supplied with `BackupOptions::external` is exported whatever the export type
+        // and without an allow-list, as its documentation says.
         if matches!(options.export_type, ExportType::Full)
             || !options.include_external_configs.is_empty()
+            || !options.external_configs.is_empty()
         {
             let (size, count, configs, files) =
                 self.gather_external_configs(&mut archive, options)?;
