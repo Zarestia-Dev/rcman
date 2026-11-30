@@ -268,6 +268,9 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> SettingsManager<S, Sch
     ///
     /// Returns the settings whose effective value changed, in schema order.
     ///
+    /// A field that still holds the value of its environment override, as it does
+    /// in the result of [`Self::get_all`], is not stored.
+    ///
     /// # Errors
     ///
     /// Returns an error if:
@@ -277,14 +280,34 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> SettingsManager<S, Sch
     pub fn save_all(&self, schema: &Schema) -> Result<Vec<SettingChange>> {
         #[cfg(feature = "backup")]
         let _operation_guard = crate::backup::transaction::enter(&self.config.config_dir)?;
-        let value = serde_json::to_value(schema)?;
+        let mut value = serde_json::to_value(schema)?;
         self.validate_schema_values(&value)?;
         let guard = self.write_gate();
         self.ensure_cache_populated_inner()?;
+        self.keep_env_values_out(&mut value)?;
         let changes = self.commit_values(&value, None, false)?;
         drop(guard);
         self.notify_changes(&changes);
         Ok(changes)
+    }
+
+    // Settings read with `get_all` carry the values of environment overrides, so
+    // saving them back would store those values. A field still holding its
+    // override's value is put back to the stored one; a different value is the
+    // caller's change and is saved (the override keeps winning on reads).
+    fn keep_env_values_out(&self, value: &mut Value) -> Result<()> {
+        for (key, metadata) in self.schema_metadata.iter() {
+            let Some(env) = self.env_override(key, metadata) else {
+                continue;
+            };
+            if crate::utils::value::get_path(value, key)
+                .is_some_and(|field| crate::utils::value::same_value(field, &env))
+            {
+                let stored = self.persisted_value(key, metadata)?;
+                crate::utils::value::set_path(value, key, stored);
+            }
+        }
+        Ok(())
     }
 
     // Caller holds settings_write_lock and has validated candidates. Stage every

@@ -64,7 +64,7 @@ fn ensure_native_store_initialized() {
             {
                 let config: std::collections::HashMap<&str, &str> =
                     std::collections::HashMap::new();
-                match dbus_secret_service_keyring_store::Store::new_with_configuration(&config) {
+                match zbus_secret_service_keyring_store::Store::new_with_configuration(&config) {
                     Ok(store) => keyring_core::set_default_store(store),
                     Err(e) => warn!("Failed to initialize Linux Secret Service keyring store: {e}"),
                 }

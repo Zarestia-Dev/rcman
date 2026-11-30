@@ -6,8 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Environment overrides of toggles accept `yes`/`no`, `on`/`off` and `1`/`0` as well as `true`/`false`. `0` and `off` used to be ignored, so a variable could not turn a setting off.
+- Environment overrides of selects whose options are strings that look like numbers or booleans (`"1"`, `"true"`) keep the variable as a string instead of reading it as JSON, which no option matched.
+- The environment variable of a setting is named with `-` and `.` in the prefix and the key replaced by `_`, as for the credential variables; a prefix such as `my-app` named a variable no shell can set.
+- An invalid environment override is logged once per value. It was logged on every read of the setting.
+- `save_all()` no longer stores the value of an environment override when the settings passed in come from `get_all()`: a field that still holds the override's value is left as it was stored, and a different value is saved. `update()` already did this.
+
 ### Changed
 
+- The Linux keychain talks to the Secret Service with `zbus-secret-service-keyring-store` (pure Rust) instead of `dbus-secret-service-keyring-store`, so builds and installations no longer need the `libdbus` C library. Stored credentials keep the same attributes and stay readable.
 - Restoring a sub-settings entry that the target's schema rejects (for example an action `kind` that exists only on another build of the application) skips that entry with `RestoreSkipReason::NotSupportedByTarget` instead of failing the whole restore. Other validation errors still abort it.
 
 ## [0.2.8] - 2026-10-13

@@ -27,7 +27,7 @@ sqlite = ["dep:rusqlite", "rusqlite/backup"]
 backup = ["dep:zip", "dep:sha2", "dep:tempfile"]
 keychain = [
     "dep:keyring-core",
-    "dep:dbus-secret-service-keyring-store",
+    "dep:zbus-secret-service-keyring-store",
     "dep:apple-native-keyring-store",
     "dep:windows-native-keyring-store",
     "dep:android-native-keyring-store",
@@ -66,7 +66,7 @@ keyring-core = { version = "1", optional = true }
 notify = { version = "6.1", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"], optional = true }
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"], optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain", "protected"], optional = true }

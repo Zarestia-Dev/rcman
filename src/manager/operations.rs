@@ -62,14 +62,12 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> SettingsManager<S, Sch
         if metadata.is_secret() && !self.config.env_overrides_secrets {
             return None;
         }
-        let mut value = self
-            .env_handler
-            .get_env_override(key, &metadata.setting_type)?;
+        let mut value = self.env_handler.get_env_override(key, metadata)?;
         metadata.normalize(&mut value);
         match metadata.validate(&value) {
             Ok(()) => Some(value),
             Err(reason) => {
-                log::warn!("Ignoring invalid environment override for '{key}': {reason}");
+                self.env_handler.report_invalid(key, &value, &reason);
                 None
             }
         }

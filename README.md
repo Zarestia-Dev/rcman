@@ -680,7 +680,7 @@ Secret removal follows the schema default: saving that default removes the crede
 
 - **macOS/iOS**: Apple Keychain (`apple-native-keyring-store`)
 - **Windows**: Credential Manager (`windows-native-keyring-store`)
-- **Linux**: Secret Service (`dbus-secret-service-keyring-store`)
+- **Linux**: Secret Service (`zbus-secret-service-keyring-store`, pure Rust: no `libdbus` is needed)
 - **Android**: Android KeyStore & EncryptedSharedPreferences (`android-native-keyring-store`, requires `ndk_context`)
 - **Cross-Platform Fallback**: AES-256-GCM (Argon2id KDF)
 
@@ -894,7 +894,7 @@ let config = SettingsConfig::builder("my-app", "1.0.0")
     .build();
 ```
 
-**Format:** `{PREFIX}_{CATEGORY}_{KEY}` (all uppercase)
+**Format:** `{PREFIX}_{CATEGORY}_{KEY}` (all uppercase; `-` and `.` become `_`)
 
 | Setting Key     | Environment Variable       |
 | --------------- | -------------------------- |
@@ -904,12 +904,15 @@ let config = SettingsConfig::builder("my-app", "1.0.0")
 
 **Priority:** Env Var > Stored Value > Default
 
-**Type Parsing:**
+**Type Parsing** follows the setting's type:
 
-- `true`/`false` → boolean
-- Numbers → i64/f64
-- JSON → parsed as JSON
-- Everything else → string
+- Toggle → `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0` (any case)
+- Text → the variable as it is, so `8080` stays a string
+- Select → the variable as a string when it is one of the options, otherwise as for the types below
+- Number, list and object → JSON (`20`, `2.5`, `["a","b"]`)
+
+A value that does not pass the setting's validation is ignored and logged once.
+`save_all()` does not store a field that still holds the value of its override.
 
 **UI Detection:**
 

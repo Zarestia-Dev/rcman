@@ -500,6 +500,34 @@ fn test_env_override_keeps_text_settings_verbatim() {
     }
 }
 
+#[test]
+fn test_env_override_turns_a_saved_toggle_off_with_the_usual_spellings() {
+    let fixture = TestFixture::with_env_prefix("RCMAN_TEST_TOGGLE");
+    for (raw, expected) in [("0", false), ("off", false), ("1", true), ("Yes", true)] {
+        fixture
+            .manager
+            .save_setting("general", "tray_enabled", &json!(!expected))
+            .unwrap();
+        fixture
+            .env_source
+            .set("RCMAN_TEST_TOGGLE_GENERAL_TRAY_ENABLED", raw);
+        assert_eq!(
+            fixture.manager.get_value("general.tray_enabled").unwrap(),
+            json!(expected),
+            "{raw}"
+        );
+    }
+}
+
+#[test]
+fn test_env_override_prefix_with_a_hyphen_names_a_settable_variable() {
+    let fixture = TestFixture::with_env_prefix("rcman-test.hyphen");
+    fixture
+        .env_source
+        .set("RCMAN_TEST_HYPHEN_UI_THEME", "light");
+    assert_eq!(fixture.manager.get_value("ui.theme").unwrap(), "light");
+}
+
 // =============================================================================
 // Reset Edge Cases
 // =============================================================================
@@ -656,4 +684,41 @@ fn test_save_infinity() {
 
     // Should fail (JSON doesn't support infinity anyway)
     assert!(result.is_err());
+}
+
+#[test]
+fn test_save_all_does_not_store_values_that_came_from_the_environment() {
+    let fixture = TestFixture::with_env_prefix("RCMAN_TEST_ROUNDTRIP");
+    fixture
+        .env_source
+        .set("RCMAN_TEST_ROUNDTRIP_UI_THEME", "light");
+
+    // Read, change an unrelated field, save back.
+    let mut settings = fixture.manager.get_all().unwrap();
+    assert_eq!(settings.ui.theme, "light");
+    settings.ui.font_size = 20.0;
+    let changes = fixture.manager.save_all(&settings).unwrap();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].key, "ui.font_size");
+
+    fixture.env_source.remove("RCMAN_TEST_ROUNDTRIP_UI_THEME");
+    assert_eq!(fixture.manager.get_value("ui.theme").unwrap(), "dark");
+    assert_eq!(fixture.manager.get_value("ui.font_size").unwrap(), 20.0);
+}
+
+#[test]
+fn test_save_all_stores_a_value_the_caller_changed_under_an_override() {
+    let fixture = TestFixture::with_env_prefix("RCMAN_TEST_ROUNDTRIP2");
+    fixture
+        .env_source
+        .set("RCMAN_TEST_ROUNDTRIP2_UI_THEME", "light");
+
+    let mut settings = fixture.manager.get_all().unwrap();
+    settings.ui.theme = "system".to_owned();
+    fixture.manager.save_all(&settings).unwrap();
+
+    // The override still wins while it is set; the saved value shows once it goes.
+    assert_eq!(fixture.manager.get_value("ui.theme").unwrap(), "light");
+    fixture.env_source.remove("RCMAN_TEST_ROUNDTRIP2_UI_THEME");
+    assert_eq!(fixture.manager.get_value("ui.theme").unwrap(), "system");
 }
