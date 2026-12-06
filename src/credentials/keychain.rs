@@ -17,9 +17,10 @@ use std::sync::RwLock;
 
 fn map_read_error(message: String, error: &KeyringError) -> Error {
     match error {
-        KeyringError::NoStorageAccess(_)
-        | KeyringError::NoDefaultStore
-        | KeyringError::PlatformFailure(_) => Error::CredentialBackendUnavailable(message),
+        KeyringError::NoDefaultStore => Error::CredentialStoreMissing(message),
+        KeyringError::NoStorageAccess(_) | KeyringError::PlatformFailure(_) => {
+            Error::CredentialBackendUnavailable(message)
+        }
         _ => Error::Credential(message),
     }
 }
@@ -235,7 +236,7 @@ mod tests {
     fn keychain_access_failures_are_distinct_from_store_corruption() {
         assert!(matches!(
             map_read_error("no default store".into(), &KeyringError::NoDefaultStore),
-            Error::CredentialBackendUnavailable(_)
+            Error::CredentialStoreMissing(_)
         ));
         assert!(matches!(
             map_read_error(

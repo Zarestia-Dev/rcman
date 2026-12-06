@@ -46,7 +46,11 @@ use std::sync::{
 
 #[cfg(any(feature = "keychain", feature = "encrypted-file"))]
 fn is_credential_backend_unavailable(error: &crate::error::Error) -> bool {
-    matches!(error, crate::error::Error::CredentialBackendUnavailable(_))
+    matches!(
+        error,
+        crate::error::Error::CredentialBackendUnavailable(_)
+            | crate::error::Error::CredentialStoreMissing(_)
+    )
 }
 
 /// Trait for credential storage backends

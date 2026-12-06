@@ -165,6 +165,12 @@ pub enum Error {
     #[error("Credential backend unavailable: {0}")]
     CredentialBackendUnavailable(String),
 
+    /// A credential backend has no store in this process (no OS keyring could be
+    /// set up, as in a container), so it holds no credentials and nothing can
+    /// resurface from it later.
+    #[error("Credential store missing: {0}")]
+    CredentialStoreMissing(String),
+
     // -------------------------------------------------------------------------
     // Profile Errors (profiles feature)
     // -------------------------------------------------------------------------

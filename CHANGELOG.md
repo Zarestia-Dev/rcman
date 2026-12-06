@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The environment variable of a setting is named with `-` and `.` in the prefix and the key replaced by `_`, as for the credential variables; a prefix such as `my-app` named a variable no shell can set.
 - An invalid environment override is logged once per value. It was logged on every read of the setting.
 - `save_all()` no longer stores the value of an environment override when the settings passed in come from `get_all()`: a field that still holds the override's value is left as it was stored, and a different value is saved. `update()` already did this.
+- Saving settings that clear a secret no longer fails when the OS keyring cannot be set up at all (a container without D-Bus) and an encrypted-file fallback is configured. The cleared secret is removed from the fallback. A keyring that exists but cannot be reached (locked, offline) still blocks the removal, as it may hold a copy that would come back. The new `Error::CredentialStoreMissing` reports the first case.
 
 ### Changed
 

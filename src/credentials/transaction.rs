@@ -284,10 +284,15 @@ impl CredentialManager {
                 }
                 Err(error) => {
                     // Removals need a confirmed persistent delete unless the primary
-                    // is the only backend, where nothing can persist anyway.
-                    if (self.fallback.is_some() && changes.iter().any(|(_, value)| value.is_none()))
+                    // is the only backend, where nothing can persist anyway, or has
+                    // no store at all, so it holds nothing that could come back.
+                    let no_store = matches!(&error, Error::CredentialStoreMissing(_));
+                    let unavailable =
+                        no_store || matches!(&error, Error::CredentialBackendUnavailable(_));
+                    let removes = changes.iter().any(|(_, value)| value.is_none());
+                    if (self.fallback.is_some() && removes && !no_store)
                         || !Arc::ptr_eq(&backend, &self.primary)
-                        || !matches!(&error, Error::CredentialBackendUnavailable(_))
+                        || !unavailable
                     {
                         return Err(error);
                     }
@@ -404,6 +409,26 @@ mod tests {
         }
     }
 
+    struct NoStoreBackend;
+
+    impl CredentialBackend for NoStoreBackend {
+        fn store(&self, _key: &str, _value: &str) -> Result<()> {
+            Err(Error::Credential("no store".into()))
+        }
+        fn get(&self, _key: &str) -> Result<Option<String>> {
+            Err(Error::CredentialStoreMissing("no default store".into()))
+        }
+        fn remove(&self, _key: &str) -> Result<()> {
+            Err(Error::Credential("no store".into()))
+        }
+        fn list_keys(&self) -> Result<Vec<String>> {
+            Ok(Vec::new())
+        }
+        fn backend_name(&self) -> &'static str {
+            "no_store"
+        }
+    }
+
     struct CorruptReadBackend {
         memory: MemoryBackend,
     }
@@ -452,6 +477,25 @@ mod tests {
         manager
             .commit_settings(&[("key".into(), None)], None, || Ok(()))
             .unwrap();
+        assert_eq!(manager.get("key").unwrap(), None);
+    }
+
+    #[test]
+    fn missing_primary_store_does_not_block_removals_through_the_fallback() {
+        let fallback = Arc::new(MemoryBackend::new());
+        let mut manager = CredentialManager::with_backend("no-store", Arc::new(NoStoreBackend));
+        manager.fallback = Some(fallback.clone());
+        manager
+            .commit_settings(&[("key".into(), Some("new".into()))], None, || Ok(()))
+            .unwrap();
+        assert_eq!(
+            fallback.get("no-store:key").unwrap().as_deref(),
+            Some("new")
+        );
+        manager
+            .commit_settings(&[("key".into(), None)], None, || Ok(()))
+            .unwrap();
+        assert_eq!(fallback.get("no-store:key").unwrap(), None);
         assert_eq!(manager.get("key").unwrap(), None);
     }
 
