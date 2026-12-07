@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.10] - 2026-12-07
+
+### Fixed
+
+- The Linux keychain no longer panics with "Cannot start a runtime from within a runtime" when it is read or written from async code in a program where another crate turns on zbus's `tokio` feature (an XDG portal client such as `ashpd`, which Tauri's dialog plugin uses). Each Secret Service call now runs on a thread of its own. 0.2.9 is affected; 0.2.8 used `libdbus` and is not.
+
 ## [0.2.9] - 2026-11-06
 
 ### Fixed

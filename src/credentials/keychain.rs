@@ -25,6 +25,25 @@ fn map_read_error(message: String, error: &KeyringError) -> Error {
     }
 }
 
+/// Runs a Secret Service call on a thread of its own. zbus's blocking API runs a Tokio
+/// runtime of its own once any crate in the program turns on zbus's `tokio` feature (an
+/// XDG portal client such as `ashpd` does), and that runtime panics when it starts on a
+/// thread that already drives one: any caller inside async code.
+#[cfg(target_os = "linux")]
+fn off_runtime<T: Send>(call: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(call)
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn off_runtime<T>(call: impl FnOnce() -> T) -> T {
+    call()
+}
+
 /// Ensures the platform-native keyring store is initialized.
 ///
 /// On Android, initialization waits until `ndk_context::android_context()` is initialized by the host application (e.g., Tauri v2) to prevent panic or lock poisoning.
@@ -65,7 +84,9 @@ fn ensure_native_store_initialized() {
             {
                 let config: std::collections::HashMap<&str, &str> =
                     std::collections::HashMap::new();
-                match zbus_secret_service_keyring_store::Store::new_with_configuration(&config) {
+                match off_runtime(|| {
+                    zbus_secret_service_keyring_store::Store::new_with_configuration(&config)
+                }) {
                     Ok(store) => keyring_core::set_default_store(store),
                     Err(e) => warn!("Failed to initialize Linux Secret Service keyring store: {e}"),
                 }
@@ -159,7 +180,8 @@ impl CredentialBackend for KeychainBackend {
         #[cfg(target_os = "linux")]
         let _guard = self.lock.lock().map_err(|_| Error::LockPoisoned)?;
 
-        self.get_entry(key)?.set_password(value).map_err(|e| {
+        let entry = self.get_entry(key)?;
+        off_runtime(|| entry.set_password(value)).map_err(|e| {
             Error::Credential(format!("Failed to store credential {key} in keychain: {e}"))
         })?;
 
@@ -172,7 +194,8 @@ impl CredentialBackend for KeychainBackend {
         #[cfg(target_os = "linux")]
         let _guard = self.lock.lock().map_err(|_| Error::LockPoisoned)?;
 
-        match self.get_entry_for_read(key)?.get_password() {
+        let entry = self.get_entry_for_read(key)?;
+        match off_runtime(|| entry.get_password()) {
             Ok(password) => {
                 self.track_key(key);
                 debug!("Credential retrieved from keychain: {key}");
@@ -191,7 +214,8 @@ impl CredentialBackend for KeychainBackend {
         #[cfg(target_os = "linux")]
         let _guard = self.lock.lock().map_err(|_| Error::LockPoisoned)?;
 
-        match self.get_entry(key)?.delete_credential() {
+        let entry = self.get_entry(key)?;
+        match off_runtime(|| entry.delete_credential()) {
             Ok(()) => {
                 self.untrack_key(key);
                 debug!("Credential removed from keychain: {key}");
@@ -245,5 +269,21 @@ mod tests {
             ),
             Error::Credential(_)
         ));
+    }
+
+    /// What zbus does inside a keychain call when its `tokio` feature is on: start a
+    /// runtime and block on it, from a caller that is itself async.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn keychain_calls_may_block_on_a_runtime_from_async_callers() {
+        let outer = tokio::runtime::Runtime::new().unwrap();
+        let answer = outer.block_on(async {
+            off_runtime(|| {
+                tokio::runtime::Runtime::new()
+                    .unwrap()
+                    .block_on(async { 42 })
+            })
+        });
+        assert_eq!(answer, 42);
     }
 }
