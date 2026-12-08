@@ -1,4 +1,7 @@
-# rcman - Rust Config Manager
+<p align="center">
+  <img src="assets/rcman-social-preview.png" alt="rcman">
+</p>
+
 
 [![Crates.io](https://img.shields.io/crates/v/rcman.svg)](https://crates.io/crates/rcman)
 [![Documentation](https://docs.rs/rcman/badge.svg)](https://docs.rs/rcman)

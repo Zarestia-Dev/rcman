@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">rcman</title>
+  <rect width="64" height="64" rx="13" fill="#a5ebcd"/>
+  <path d="M16 47V30l11-11h7m14 9h-8L30 38v2l8 8h10"
+        fill="none" stroke="#142822" stroke-width="6" stroke-linecap="square" stroke-linejoin="round"/>
+  <rect x="44" y="15" width="7" height="7" rx="1.5" fill="#296a53"/>
+</svg>
