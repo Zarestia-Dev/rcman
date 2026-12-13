@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- `SettingsManager::env_var_name(key)` returns the environment variable that overrides a setting, and `metadata()` carries it as `meta::ENV_VAR` for every setting a variable can override, whether or not the variable is set, so a settings UI can show which variable to set. Settings that cannot be overridden (no prefix configured, unknown key, a secret while `env_overrides_secrets` is off) have none.
+
+### Fixed
+
+- Creating a backup on Android shared storage (`/sdcard/Download`, `/sdcard/Documents`) no longer fails with "failed to persist temporary file: Permission denied (os error 13)". The archive was moved into place with `persist_noclobber`, which falls back to `link()` where the file system rejects `RENAME_NOREPLACE`, and apps may not call `link()`. It is now a plain rename, after a check that the name is free.
+
 ## [0.2.10] - 2026-12-07
 
 ### Fixed

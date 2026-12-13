@@ -186,6 +186,9 @@ pub mod meta {
     pub const SECRET: &str = "secret";
     /// Environment variable override indicator - populated at runtime by manager
     pub const ENV_OVERRIDE: &str = "env_override";
+    /// Name of the environment variable that overrides the setting - populated at runtime by the
+    /// manager for every setting a variable can override, whether or not it is set
+    pub const ENV_VAR: &str = "env_var";
 }
 
 // =============================================================================

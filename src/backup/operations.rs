@@ -223,8 +223,17 @@ impl<'a, S: StorageBackend + 'static, Schema: SettingsSchema> BackupManager<'a, 
             .as_file()
             .sync_all()
             .map_err(|e| Error::BackupFailed(e.to_string()))?;
+        // Not `persist_noclobber`: it needs `renameat2(RENAME_NOREPLACE)` or `link()`, and
+        // Android's shared storage (FUSE) supports neither, so the export always failed there.
+        // The name carries a nanosecond timestamp, so a plain rename cannot replace a backup.
+        if output_path.exists() {
+            return Err(Error::BackupFailed(format!(
+                "{} already exists",
+                output_path.display()
+            )));
+        }
         staged
-            .persist_noclobber(&output_path)
+            .persist(&output_path)
             .map_err(|e| Error::BackupFailed(e.to_string()))?;
         info!("Backup created: {:?}", output_path.display());
         Ok(output_path)
@@ -1129,6 +1138,28 @@ mod tests {
 
         assert!(backup_path.exists());
         assert!(backup_path.extension().unwrap() == "rcman");
+    }
+
+    #[test]
+    fn test_consecutive_backups_keep_each_other() {
+        let temp = tempdir().unwrap();
+        let config = SettingsConfig::builder("test-app", "1.0.0")
+            .with_config_dir(temp.path())
+            .build();
+        let manager = SettingsManager::new(config).unwrap();
+        let options = BackupOptions {
+            output_dir: temp.path().join("backups"),
+            export_type: ExportType::SettingsOnly,
+            ..Default::default()
+        };
+
+        let first = manager.backup().create(&options).unwrap();
+        let second = manager.backup().create(&options).unwrap();
+
+        assert_ne!(first, second);
+        assert!(first.exists() && second.exists());
+        // Only the two archives remain: no staged temporary file is left behind.
+        assert_eq!(fs::read_dir(&options.output_dir).unwrap().count(), 2);
     }
 
     #[test]

@@ -61,6 +61,13 @@ This file provides guidance to AI coding agents (e.g. Antigravity, Claude Code, 
    - Distinguish "unavailable/not provided" (`CredentialBackendUnavailable`, `CredentialSourceMissing`) from "broken data" (`Credential`). Degrade on the former, surface the latter.
    - Any change to credential init, fallback or commit logic must keep `tests/missing_secret_env.rs` and the managed-save outage tests in `tests/credentials.rs` passing, and must add a test for the headless (no keyring, no password) scenario it touches.
 
+8. **Portable File Writes (CRITICAL)**
+   - Files rcman writes next to user-chosen paths (backups, exports, settings) may live on Android shared storage (FUSE), network mounts or other file systems with limited features.
+   - **ALWAYS** stage in the target directory and finish with `NamedTempFile::persist` (a plain `rename`).
+   - **DO NOT** use `persist_noclobber`, `std::fs::hard_link`, `RENAME_NOREPLACE`/`renameat2` or `O_TMPFILE`: Android's FUSE answers `EINVAL` to the first, so `tempfile` falls back to `link()`, which apps may not call (`EACCES`, "failed to persist temporary file: Permission denied"). If a file must not be replaced, check `exists()` first.
+   - **DO NOT** `rename` a file across directories that may sit on different file systems (`EXDEV`): stage next to the target, or copy the content.
+   - `tempfile::tempdir()` and `NamedTempFile::new()` use `std::env::temp_dir()`. On Android that is `/data/local/tmp`, which apps cannot write to unless the application sets `TMPDIR`. Keep such files to scratch data (snapshots, extraction) and never the final destination.
+
 ---
 
 ## CI & Automated Workflows ([.github/workflows/ci.yml](.github/workflows/ci.yml))

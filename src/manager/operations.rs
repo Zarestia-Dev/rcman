@@ -59,9 +59,7 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> SettingsManager<S, Sch
     /// reserved-value constraints. An invalid override is ignored with a warning,
     /// so one bad variable cannot make every settings read fail.
     pub(crate) fn env_override(&self, key: &str, metadata: &SettingMetadata) -> Option<Value> {
-        if metadata.is_secret() && !self.config.env_overrides_secrets {
-            return None;
-        }
+        self.overridable_env_var(key, metadata)?;
         let mut value = self.env_handler.get_env_override(key, metadata)?;
         metadata.normalize(&mut value);
         match metadata.validate(&value) {
@@ -71,6 +69,54 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> SettingsManager<S, Sch
                 None
             }
         }
+    }
+
+    /// The name of the environment variable that overrides a setting, or `None` when no
+    /// variable can: no prefix is configured ([`with_env_prefix`](crate::SettingsConfigBuilder::with_env_prefix)),
+    /// the setting does not exist, or it is a secret and
+    /// [`env_overrides_secrets`](crate::SettingsConfigBuilder::env_overrides_secrets) is off.
+    ///
+    /// The name is the same whether or not the variable is set, so a UI can tell a user which
+    /// variable to set. [`metadata()`](Self::metadata) also carries it as
+    /// [`meta::ENV_VAR`](crate::meta::ENV_VAR).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use rcman::{SettingMetadata, SettingsManager, SettingsSchema};
+    /// use serde::{Deserialize, Serialize};
+    ///
+    /// #[derive(Default, Serialize, Deserialize)]
+    /// struct Settings;
+    ///
+    /// impl SettingsSchema for Settings {
+    ///     fn get_metadata() -> rcman::IndexMap<String, SettingMetadata> {
+    ///         rcman::settings! { "ui.theme" => SettingMetadata::text("light") }
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let dir = tempfile::tempdir()?;
+    /// let manager = SettingsManager::builder("my-app", "1.0.0")
+    ///     .with_config_dir(dir.path())
+    ///     .with_schema::<Settings>()
+    ///     .with_env_prefix("MY_APP")
+    ///     .build()?;
+    /// assert_eq!(manager.env_var_name("ui.theme").as_deref(), Some("MY_APP_UI_THEME"));
+    /// assert_eq!(manager.env_var_name("ui.unknown"), None);
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn env_var_name(&self, key: &str) -> Option<String> {
+        self.overridable_env_var(key, self.schema_metadata.get(key)?)
+    }
+
+    fn overridable_env_var(&self, key: &str, metadata: &SettingMetadata) -> Option<String> {
+        if metadata.is_secret() && !self.config.env_overrides_secrets {
+            return None;
+        }
+        self.env_handler.get_env_var_name(key)
     }
 
     /// Get all setting metadata with current values populated.
@@ -105,10 +151,15 @@ impl<S: StorageBackend + 'static, Schema: SettingsSchema> SettingsManager<S, Sch
             if Self::parse_setting_key(key).is_some() {
                 let (value, env_overridden) = self.get_value_with_secret_support(key, option)?;
                 option.value = Some(value);
+                if let Some(name) = self.overridable_env_var(key, option) {
+                    option
+                        .metadata
+                        .insert(crate::meta::ENV_VAR.to_string(), Value::String(name));
+                }
                 if env_overridden {
                     option
                         .metadata
-                        .insert("env_override".to_string(), Value::Bool(true));
+                        .insert(crate::meta::ENV_OVERRIDE.to_string(), Value::Bool(true));
                 }
             }
         }

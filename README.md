@@ -919,11 +919,14 @@ A value that does not pass the setting's validation is ignored and logged once.
 
 **UI Detection:**
 
+`metadata()` marks a setting whose variable is set with `rcman::meta::ENV_OVERRIDE`, and names the variable of every setting a variable can override with `rcman::meta::ENV_VAR`, set or not. `manager.env_var_name("ui.theme")` returns the same name for one key; it returns `None` when no prefix is configured, the key is unknown, or the setting is a secret (see below).
+
 ```rust
 let metadata = manager.metadata()?;
 for (key, setting) in metadata {
+    let variable = setting.get_meta_str(rcman::meta::ENV_VAR);
     if setting.get_meta_bool(rcman::meta::ENV_OVERRIDE).unwrap_or(false) {
-        println!("🔒 {} is overridden by env var", key);
+        println!("🔒 {key} is overridden by {}", variable.unwrap_or("an env var"));
     }
 }
 ```

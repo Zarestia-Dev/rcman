@@ -528,6 +528,68 @@ fn test_env_override_prefix_with_a_hyphen_names_a_settable_variable() {
     assert_eq!(fixture.manager.get_value("ui.theme").unwrap(), "light");
 }
 
+#[test]
+fn test_env_var_name_is_reported_whether_or_not_the_variable_is_set() {
+    let fixture = TestFixture::with_env_prefix("rcman-test.name");
+    let name = "RCMAN_TEST_NAME_UI_FONT_SIZE";
+
+    assert_eq!(
+        fixture.manager.env_var_name("ui.font_size").as_deref(),
+        Some(name)
+    );
+    let metadata = fixture.manager.metadata().unwrap();
+    assert_eq!(metadata["ui.font_size"].get_meta_str("env_var"), Some(name));
+    assert_eq!(metadata["ui.font_size"].get_meta_bool("env_override"), None);
+
+    fixture.env_source.set(name, "20");
+    let metadata = fixture.manager.metadata().unwrap();
+    assert_eq!(metadata["ui.font_size"].get_meta_str("env_var"), Some(name));
+    assert_eq!(
+        metadata["ui.font_size"].get_meta_bool("env_override"),
+        Some(true)
+    );
+}
+
+#[test]
+fn test_env_var_name_is_absent_when_no_variable_can_override() {
+    let without_prefix = TestFixture::new();
+    assert_eq!(without_prefix.manager.env_var_name("ui.theme"), None);
+    let metadata = without_prefix.manager.metadata().unwrap();
+    assert!(
+        metadata
+            .values()
+            .all(|m| m.get_meta_str("env_var").is_none())
+    );
+
+    let fixture = TestFixture::with_env_prefix("RCMAN_TEST_ABSENT");
+    assert_eq!(fixture.manager.env_var_name("ui.unknown"), None);
+    assert_eq!(fixture.manager.env_var_name("theme"), None);
+    // A secret is not overridable unless that is turned on.
+    assert_eq!(fixture.manager.env_var_name("api.key"), None);
+    let metadata = fixture.manager.metadata().unwrap();
+    assert_eq!(metadata["api.key"].get_meta_str("env_var"), None);
+}
+
+#[test]
+fn test_env_var_name_of_a_secret_needs_secret_overrides_turned_on() {
+    let temp_dir = TempDir::new().unwrap();
+    let app_name = common::unique_app_name();
+    let _credentials = common::TestCredentialsGuard::new(&app_name);
+    let config = SettingsConfig::builder(&app_name, "1.0.0")
+        .with_config_dir(temp_dir.path())
+        .with_schema::<common::TestSettings>()
+        .with_env_prefix("RCMAN_TEST_SECRET")
+        .with_credentials()
+        .env_overrides_secrets(true)
+        .build();
+    let manager = SettingsManager::new(config).unwrap();
+
+    assert_eq!(
+        manager.env_var_name("api.key").as_deref(),
+        Some("RCMAN_TEST_SECRET_API_KEY")
+    );
+}
+
 // =============================================================================
 // Reset Edge Cases
 // =============================================================================
