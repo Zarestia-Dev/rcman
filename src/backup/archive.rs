@@ -180,7 +180,7 @@ pub fn extract_zip_archive(
         }
         let outpath = output_dir.join(enclosed);
 
-        if file.name().ends_with('/') {
+        if file.is_dir() {
             std::fs::create_dir_all(&outpath).map_err(|e| Error::DirectoryCreate {
                 path: outpath.clone(),
                 source: e,

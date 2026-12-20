@@ -89,7 +89,11 @@ fn extract_connections_from_backup(
     let target_name = "connections.json";
     let mut found_index = None;
     for i in 0..inner_zip.len() {
-        if inner_zip.name_for_index(i) == Some(target_name) {
+        if inner_zip
+            .name_for_index(i)
+            .and_then(Result::ok)
+            .is_some_and(|name| name == target_name)
+        {
             found_index = Some(i);
             break;
         }
@@ -126,7 +130,11 @@ fn extract_remotes_from_backup(
 
     let mut found_index = None;
     for i in 0..inner_zip.len() {
-        if inner_zip.name_for_index(i) == Some(&path) {
+        if inner_zip
+            .name_for_index(i)
+            .and_then(Result::ok)
+            .is_some_and(|name| name == path)
+        {
             found_index = Some(i);
             break;
         }

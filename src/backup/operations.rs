@@ -224,17 +224,25 @@ impl<'a, S: StorageBackend + 'static, Schema: SettingsSchema> BackupManager<'a, 
             .sync_all()
             .map_err(|e| Error::BackupFailed(e.to_string()))?;
         // Not `persist_noclobber`: it needs `renameat2(RENAME_NOREPLACE)` or `link()`, and
-        // Android's shared storage (FUSE) supports neither, so the export always failed there.
-        // The name carries a nanosecond timestamp, so a plain rename cannot replace a backup.
-        if output_path.exists() {
-            return Err(Error::BackupFailed(format!(
-                "{} already exists",
-                output_path.display()
-            )));
+        // Android's shared storage (FUSE) supports neither. Reserve the destination with
+        // `create_new` first, then use a plain rename so the export also works there without a
+        // check-then-rename race allowing an existing backup to be replaced.
+        let reservation = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&output_path)
+            .map_err(|error| {
+                if error.kind() == std::io::ErrorKind::AlreadyExists {
+                    Error::BackupFailed(format!("{} already exists", output_path.display()))
+                } else {
+                    Error::BackupFailed(error.to_string())
+                }
+            })?;
+        drop(reservation);
+        if let Err(error) = staged.persist(&output_path) {
+            let _ = fs::remove_file(&output_path);
+            return Err(Error::BackupFailed(error.to_string()));
         }
-        staged
-            .persist(&output_path)
-            .map_err(|e| Error::BackupFailed(e.to_string()))?;
         info!("Backup created: {:?}", output_path.display());
         Ok(output_path)
     }

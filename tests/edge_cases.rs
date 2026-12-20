@@ -564,10 +564,24 @@ fn test_env_var_name_is_absent_when_no_variable_can_override() {
     let fixture = TestFixture::with_env_prefix("RCMAN_TEST_ABSENT");
     assert_eq!(fixture.manager.env_var_name("ui.unknown"), None);
     assert_eq!(fixture.manager.env_var_name("theme"), None);
-    // A secret is not overridable unless that is turned on.
+    // A secret is not overridable unless that is turned on. Without a
+    // credential feature this fixture field is ordinary text, so it remains
+    // overridable like any other non-secret setting.
+    #[cfg(any(feature = "keychain", feature = "encrypted-file"))]
     assert_eq!(fixture.manager.env_var_name("api.key"), None);
+    #[cfg(not(any(feature = "keychain", feature = "encrypted-file")))]
+    assert_eq!(
+        fixture.manager.env_var_name("api.key").as_deref(),
+        Some("RCMAN_TEST_ABSENT_API_KEY")
+    );
     let metadata = fixture.manager.metadata().unwrap();
+    #[cfg(any(feature = "keychain", feature = "encrypted-file"))]
     assert_eq!(metadata["api.key"].get_meta_str("env_var"), None);
+    #[cfg(not(any(feature = "keychain", feature = "encrypted-file")))]
+    assert_eq!(
+        metadata["api.key"].get_meta_str("env_var"),
+        Some("RCMAN_TEST_ABSENT_API_KEY")
+    );
 }
 
 #[test]
